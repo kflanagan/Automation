@@ -1,6 +1,7 @@
 ---
 - name: Look for code
-  hosts: pav-fedoraserver
+  hosts: pavilion
+  gather_facts: true
   become: true
 
   tasks:
