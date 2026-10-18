@@ -1,0 +1,47 @@
+---
+- name: Collect Proxmox node configurations
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pve_host: pve-mini
+    pve_token_id: ansible
+    pve_token_secret: 66626643-bafe-4ffd-b6d8-64538d975494
+    api_host: pve-mini
+    api_user: apiuser@pam
+    proxmox_ssh_user: root
+    proxmox_nodes:
+      - pve-mini
+      - pve-tower
+
+  # vars_files:
+  #  - ../group_vars/proxmox/vault.yml
+
+  tasks:
+    - name: Collect configuration from each Proxmox node over SSH
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - "{{ proxmox_ssh_user }}@{{ item }}"
+          - pvesh
+          - get
+          - "/nodes/{{ item }}/config"
+          - --output-format
+          - json
+      loop: "{{ proxmox_nodes }}"
+      loop_control:
+        label: "{{ item }}"
+      register: proxmox_node_config_queries
+
+    - name: Build node configuration report
+      ansible.builtin.set_fact:
+        proxmox_node_configs: "{{ proxmox_node_configs | default([]) + [{'node': item.item, 'config': item.stdout | from_json}] }}"
+      loop: "{{ proxmox_node_config_queries.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Write node configurations to the controller
+      ansible.builtin.copy:
+        content: "{{ proxmox_node_configs | to_nice_json }}"
+        dest: /tmp/proxmox_node_configs.json
+        mode: '0600'

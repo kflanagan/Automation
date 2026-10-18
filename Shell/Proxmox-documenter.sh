@@ -8,10 +8,10 @@ HOST_SHORTNAME=$(hostname -s)
 
 
 #if the host is pve-mini use this value
-if [ "$HOST_SHORTNAME" == "pve-mini" ]; then
+
     OUTPUT_FILE="/data/code/Documents/proxmox-${HOST_SHORTNAME}.md"
     
-    #Another if for the host containing pavilion
+    #Make sure the /data/code/Documents directory exists
     if [ -d "/data/code/Documents" ]; then
         OUTPUT_FILE="/data/code/Documents/proxmox-${HOST_SHORTNAME}.md"
     else
@@ -23,7 +23,7 @@ if [ "$HOST_SHORTNAME" == "pve-mini" ]; then
             exit 1
         fi
     fi
-fi
+
 
 # Function to decode URL-encoded strings
 decode_url() {
