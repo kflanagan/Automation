@@ -1,0 +1,81 @@
+---
+- name: Update all Proxmox LXC containers
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../group_vars/proxmox/vault.yml
+
+  vars:
+    proxmox_ssh_user: root
+    proxmox_ssh_opts: "-o StrictHostKeyChecking=no"
+    update_log: /var/log/update-all-lxcs.log
+
+  tasks:
+    - name: Confirm the Proxmox host is running as root
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        'test "$(id -u)" -eq 0'
+      changed_when: false
+
+    - name: Confirm /etc/pve exists on the Proxmox host
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        'test -d /etc/pve'
+      changed_when: false
+
+    - name: Confirm pct is available on the Proxmox host
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        'command -v pct'
+      changed_when: false
+
+    - name: List LXC containers
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        'pct list --output-format json'
+      register: lxc_list_result
+      changed_when: false
+
+    - name: Parse LXC container list
+      ansible.builtin.set_fact:
+        lxc_containers: "{{ lxc_list_result.stdout | from_json }}"
+
+    - name: Log update run start
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        "printf '===== %s - Starting LXC update run =====\\n'
+        \"\$(date '+%Y-%m-%d %H:%M:%S')\" | tee -a {{ update_log }}"
+      changed_when: false
+
+    - name: Update each LXC container
+      ansible.builtin.shell: |
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }} \
+          "set -o pipefail; \
+          printf '%s\\n' '======================== Updating container {{ item.vmid }}: {{ item.name | default(item.vmid) }} ========================' | tee -a {{ update_log }}; \
+          pct exec {{ item.vmid }} -- update 2>&1 | tee -a {{ update_log }}"
+      loop: "{{ lxc_containers }}"
+      loop_control:
+        label: "{{ item.vmid }}: {{ item.name | default(item.vmid) }}"
+      register: lxc_update_results
+      failed_when: false
+      changed_when: true
+
+    - name: Log failed container updates
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        "printf '%s\\n' 'ERROR: Container {{ item.item.vmid }}
+        ({{ item.item.name | default(item.item.vmid) }}) failed to update.
+        Continuing with next container.' | tee -a {{ update_log }}"
+      loop: "{{ lxc_update_results.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.vmid }}"
+      when: item.rc | default(0) != 0
+      changed_when: false
+
+    - name: Log update run completion
+      ansible.builtin.shell: >-
+        ssh {{ proxmox_ssh_opts }} {{ proxmox_ssh_user }}@{{ pve_host }}
+        "printf '===== %s - LXC update run complete =====\\n'
+        \"\$(date '+%Y-%m-%d %H:%M:%S')\" | tee -a {{ update_log }}"
+      changed_when: false
