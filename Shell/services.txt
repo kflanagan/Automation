@@ -1,0 +1,13 @@
+pihole:80/admin
+excalidraw:3000
+audiobookshelf:13378
+jellyfin:8096
+stirling-pdf:8080
+qbittorrent:8090
+espconnect:443
+metube:8081
+semaphore:3000
+n8n:5678
+convertx:3000
+homebridge:8581
+
