@@ -116,7 +116,7 @@ get_ct_details() {
     echo ""
     if service_port=$(get_service_port "$hostname"); then
         echo "### Service URL:"
-        echo "https://${hostname}:${service_port}"
+        echo "http://${hostname}:${service_port}"
         echo ""
     fi
     echo "### Configuration:"
