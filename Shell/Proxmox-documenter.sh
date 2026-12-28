@@ -185,8 +185,18 @@ get_vm_details() {
     local status
     local vm_config
     local ip_addresses
+    local onboot
+    local onboot_label
+    local startup
     status=$(qm status "$vmid" | tr -d '\n')
     vm_config=$(qm config "$vmid")
+    onboot=$(printf '%s\n' "$vm_config" | awk -F': *' '/^onboot:/ {print $2; exit}' | tr -d '\r[:space:]')
+    startup=$(printf '%s\n' "$vm_config" | awk -F': *' '/^startup:/ {print $2; exit}' | tr -d '\r[:space:]')
+    if [[ "$onboot" == "1" ]]; then
+        onboot_label="Yes"
+    else
+        onboot_label="No"
+    fi
     
     echo "## VM ID: $vmid"
     echo ""
@@ -197,6 +207,18 @@ get_vm_details() {
     printf '%s\n' "$vm_config" | print_config_table
     echo ""
     printf '%s\n' "$vm_config" | print_bind_mounts vm
+    echo "### Startup:"
+    echo "<table style=\"${TABLE_STYLE}\">"
+    echo '<colgroup><col style="width: 32%;"><col style="width: 68%;"></colgroup>'
+    echo '<thead>'
+    echo '<tr><th style="text-align: left;">Setting</th><th style="text-align: left;">Value</th></tr>'
+    echo '</thead>'
+    echo '<tbody>'
+    printf '<tr><td style="overflow-wrap: anywhere;">Start on Boot</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$onboot_label")"
+    printf '<tr><td style="overflow-wrap: anywhere;">Startup</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$startup")"
+    echo '</tbody>'
+    echo '</table>'
+    echo ""
     echo "### IP Addresses:"
     if [[ "$status" == *running* ]]; then
         ip_addresses=$(qm guest exec "$vmid" "ip addr show" 2>/dev/null | grep "inet " | grep -v "127.0.0.1" | awk '{print "- `" $2 "`"}')
@@ -219,6 +241,8 @@ get_ct_details() {
     local hostname
     local service_port
     local ip_addresses
+    local onboot
+    local onboot_label
     status=$(pct status "$ctid" | tr -d '\n')
     ct_config=$(pct config "$ctid")
     hostname=$(printf '%s\n' "$ct_config" | awk -F': *' '/^hostname:/ {print $2; exit}' | tr -d '\r[:space:]')
@@ -243,9 +267,15 @@ get_ct_details() {
     rootfs=$(pct config $ctid | grep "^rootfs" | awk -F',' '{print $1}' | cut -d' ' -f2)
     rootfssize=$(pct config $ctid | grep "^rootfs" | awk -F',' '{print $2}' | cut -d' ' -f2)
     diskfree=$(pct df $ctid | grep "rootfs" | awk '{print $6}')
+    onboot=$(pct config $ctid | grep "^onboot" | awk '{print $2}')
     startup=$(pct config $ctid | grep "^startup" | awk '{print $2}')
     privileged=$(pct config $ctid | grep "^unprivileged" | awk '{print $2}')
     uptime=$(pct exec $ctid uptime 2>/dev/null | awk -F': ' '{print $1}' | cut -d',' -f1)
+    if [[ "$onboot" == "1" ]]; then
+        onboot_label="Yes"
+    else
+        onboot_label="No"
+    fi
     if [[ "$privileged" == "1" ]]; then
         privileged_mode="Unprivileged"
     else
@@ -262,6 +292,7 @@ get_ct_details() {
     printf '<tr><td style="overflow-wrap: anywhere;">Disk (rootfs)</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$rootfs")"
     printf '<tr><td style="overflow-wrap: anywhere;">Disk Size (rootfs)</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$rootfssize")"
     printf '<tr><td style="overflow-wrap: anywhere;">Disk Free percentage (rootfs)</td><td style="overflow-wrap: anywhere;">%s percent</td></tr>\n' "$(escape_html "$diskfree")"
+    printf '<tr><td style="overflow-wrap: anywhere;">Start on Boot</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$onboot_label")"
     printf '<tr><td style="overflow-wrap: anywhere;">Startup</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$startup")"
     printf '<tr><td style="overflow-wrap: anywhere;">Privilege Mode</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$privileged_mode")"
     printf '<tr><td style="overflow-wrap: anywhere;">Uptime</td><td style="overflow-wrap: anywhere;">%s</td></tr>\n' "$(escape_html "$uptime")"

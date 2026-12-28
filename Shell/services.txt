@@ -10,4 +10,5 @@ semaphore:3000
 n8n:5678
 convertx:3000
 homebridge:8581
+freshrss:80
 
