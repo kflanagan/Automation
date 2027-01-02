@@ -6,7 +6,7 @@
 
 
 # SET DEFAULT DESTINATION HOST AND BACKUP DIRECTORY, and other variables
-DEFAULT_DEST_HOST="pve-mini"
+DEFAULT_DEST_HOST="pve"
 BACKUP_DIR="/tmp/pve-config-backups"
 TIMESTAMP=$(date +"%Y-%m-%d-%H-%M-%S")
 HOSTNAME=$(hostname)
@@ -79,7 +79,7 @@ move_backup_to_remote() {
     echo "Backup moved to ${DEST_HOST}:${DEST_PATH}/"
 }
 
-move_backup_to_remote
+# move_backup_to_remote
 
 #Now make a function that if the current host is the same as the destination host, it will move the backup to /data/backups instead of the remote host
 

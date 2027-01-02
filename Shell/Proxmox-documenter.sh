@@ -27,6 +27,13 @@ TABLE_STYLE='display: table; width: 100%; max-width: 94ch; table-layout: fixed; 
         fi
     fi
 
+BOOKMARKS_OUTPUT_FILE="$(dirname "$OUTPUT_FILE")/bookmarks.yaml"
+BOOKMARKS_TEMP_FILE=$(mktemp "$(dirname "$BOOKMARKS_OUTPUT_FILE")/.bookmarks.yaml.XXXXXX") || {
+    echo "Error: could not create temporary bookmarks file in $(dirname "$BOOKMARKS_OUTPUT_FILE")" >&2
+    exit 1
+}
+BOOKMARKS_GENERATION_FAILED=0
+trap 'rm -f "${BOOKMARKS_TEMP_FILE:-}" "${BOOKMARKS_FINAL_TEMP_FILE:-}"' EXIT
 
 # Function to decode URL-encoded strings
 decode_url() {
@@ -58,6 +65,30 @@ get_service_port() {
     done < "$SERVICES_FILE"
 
     return 1
+}
+
+append_service_bookmark() {
+    local service=$1
+    local endpoint=$2
+    local port abbr scheme
+
+    if [[ ! "$service" =~ ^[A-Za-z0-9.-]+$ ]]; then
+        echo "Error: invalid service hostname for bookmarks: $service" >&2
+        return 1
+    fi
+    if [[ ! "$endpoint" =~ ^([0-9]{1,5})(/[A-Za-z0-9._~/-]*)?$ ]] ||
+        (( 10#${BASH_REMATCH[1]} < 1 || 10#${BASH_REMATCH[1]} > 65535 )); then
+        echo "Error: invalid service endpoint for $service in $SERVICES_FILE: $endpoint" >&2
+        return 1
+    fi
+
+    port=${BASH_REMATCH[1]}
+    abbr=${service:0:2}
+    abbr=${abbr^^}
+    scheme=http
+    [[ "$port" == "443" ]] && scheme=https
+    printf '    - "%s":\n        - abbr: "%s"\n          href: "%s://%s:%s"\n' \
+        "$service" "$abbr" "$scheme" "$service" "$endpoint"
 }
 
 # Function to escape plain text for HTML table cells
@@ -253,6 +284,9 @@ get_ct_details() {
         echo "### Service URL:"
         echo "http://${hostname}:${service_port}"
         echo ""
+        if ! append_service_bookmark "$hostname" "$service_port" >> "$BOOKMARKS_TEMP_FILE"; then
+            BOOKMARKS_GENERATION_FAILED=1
+        fi
     fi
     echo "### Configuration:"
     printf '%s\n' "$ct_config" | print_config_table
@@ -352,3 +386,36 @@ get_ct_details() {
 
 chmod 666 "$OUTPUT_FILE"
 echo "Documentation generated in $OUTPUT_FILE"
+
+if [[ "$BOOKMARKS_GENERATION_FAILED" -ne 0 ]]; then
+    echo "Error: failed to collect container bookmarks" >&2
+    exit 1
+fi
+
+BOOKMARKS_FINAL_TEMP_FILE=$(mktemp "$(dirname "$BOOKMARKS_OUTPUT_FILE")/.bookmarks.yaml.XXXXXX") || {
+    echo "Error: could not create temporary bookmarks file in $(dirname "$BOOKMARKS_OUTPUT_FILE")" >&2
+    exit 1
+}
+
+if [[ -s "$BOOKMARKS_TEMP_FILE" ]]; then
+    {
+        printf -- '- Services:\n'
+        cat "$BOOKMARKS_TEMP_FILE"
+    } > "$BOOKMARKS_FINAL_TEMP_FILE" || {
+        echo "Error: failed to assemble bookmarks file at $BOOKMARKS_OUTPUT_FILE" >&2
+        exit 1
+    }
+else
+    printf -- '- Services: []\n' > "$BOOKMARKS_FINAL_TEMP_FILE" || {
+        echo "Error: failed to assemble bookmarks file at $BOOKMARKS_OUTPUT_FILE" >&2
+        exit 1
+    }
+fi
+
+if ! chmod 644 "$BOOKMARKS_FINAL_TEMP_FILE" ||
+    ! mv -f "$BOOKMARKS_FINAL_TEMP_FILE" "$BOOKMARKS_OUTPUT_FILE"; then
+    echo "Error: failed to write bookmarks file at $BOOKMARKS_OUTPUT_FILE" >&2
+    exit 1
+fi
+
+echo "Bookmarks generated in $BOOKMARKS_OUTPUT_FILE"
